@@ -164,7 +164,7 @@ export function VoiceMode({ onBackHome }: { onBackHome: () => void }) {
         key={roundKey}
         challenge={clip}
         modeBadge="Voz"
-        newRoundLabel="Gravar novo áudio"
+        newRoundLabel="Jogar novamente"
         onBackHome={onBackHome}
         onNewRound={handleNewRound}
       />

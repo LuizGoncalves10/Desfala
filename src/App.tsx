@@ -58,11 +58,7 @@ export default function App() {
 
   return (
     <AppShell>
-      <header className="top-bar">
-        <span className="top-pill">
-          <span className="top-dot" />
-          v1 · local
-        </span>
+      <header className="top-bar" style={{ justifyContent: 'flex-end' }}>
         <button
           type="button"
           className="icon-btn"
@@ -145,16 +141,6 @@ export default function App() {
         </div>
       </section>
 
-      <footer className="dock">
-        <div className="spec-strip">
-          <span>Máx {MAX_AUDIO_SECONDS}s</span>
-          <span className="spec-sep" />
-          <span>100% no celular</span>
-          <span className="spec-sep" />
-          <span>Sem cadastro</span>
-        </div>
-      </footer>
-
       {showHelp ? (
         <div
           className="modal-backdrop"
@@ -199,7 +185,8 @@ export default function App() {
               </span>
               <span className="stage-subtitle">
                 <strong>Grave e confira:</strong> a primeira pessoa se afasta,
-                grava até {MAX_AUDIO_SECONDS}s e passa o celular.
+                grava até {MAX_AUDIO_SECONDS}s e já entrega o celular na tela do
+                desafio.
               </span>
             </div>
 
@@ -211,8 +198,8 @@ export default function App() {
                 2
               </span>
               <span className="stage-subtitle">
-                <strong>Desfale:</strong> quem recebe ouve só o reverso (pode
-                usar 0.75×) e tenta imitar o som.
+                <strong>Desfale:</strong> quem recebe ouve o reverso quantas
+                vezes quiser (1× ou 0.75×) e grava a imitação.
               </span>
             </div>
 
@@ -224,8 +211,9 @@ export default function App() {
                 3
               </span>
               <span className="stage-subtitle">
-                <strong>Compare:</strong> na revelação, ouça o original normal
-                ao lado da imitação revertida.
+                <strong>Confira:</strong> na tela final, alterne entre{' '}
+                <strong>Original</strong> e <strong>Imitação</strong> para ouvir
+                cada lado em normal e reverso e decidir quem levou a rodada.
               </span>
             </div>
 

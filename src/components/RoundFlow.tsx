@@ -34,8 +34,8 @@ import {
   formatTime,
 } from './ui';
 
-type RoundStep = 'pass' | 'challenge' | 'reveal';
-type RevealPair = 'compare' | 'bonus';
+type RoundStep = 'challenge' | 'reveal';
+type RevealTab = 'original' | 'imitation';
 type ActiveTrack =
   | 'challenge-rev'
   | 'attempt-norm'
@@ -56,12 +56,12 @@ interface RoundFlowProps {
 export function RoundFlow({
   challenge,
   modeBadge,
-  newRoundLabel = 'Nova rodada',
+  newRoundLabel = 'Jogar novamente',
   secretLabel,
   onBackHome,
   onNewRound,
 }: RoundFlowProps) {
-  const [step, setStep] = useState<RoundStep>('pass');
+  const [step, setStep] = useState<RoundStep>('challenge');
   const [attempt, setAttempt] = useState<AudioClip | null>(null);
   const [rate, setRate] = useState<PlaybackRate>(1);
   const [listenCount, setListenCount] = useState(0);
@@ -77,8 +77,8 @@ export function RoundFlow({
   const [activeTrack, setActiveTrack] = useState<ActiveTrack>(null);
   const [progress, setProgress] = useState(0);
 
-  // Estado da revelação
-  const [revealPair, setRevealPair] = useState<RevealPair>('compare');
+  // Estado da tela final (Original / Imitação)
+  const [revealTab, setRevealTab] = useState<RevealTab>('original');
   const [sequencePlaying, setSequencePlaying] = useState(false);
   const [showSecret, setShowSecret] = useState(false);
 
@@ -193,17 +193,19 @@ export function RoundFlow({
   const handleGoReveal = () => {
     if (!attempt) return;
     stopAllAudio();
-    setRevealPair('compare');
+    setRevealTab('original');
     setStep('reveal');
   };
 
   const getRevealTracks = () => {
     if (!attempt) return null;
-    if (revealPair === 'compare') {
+
+    if (revealTab === 'original') {
       return {
         first: {
           id: 'orig-norm' as const,
           label: 'Original · Normal',
+          buttonLabel: 'Ouvir normal',
           tone: 'normal' as const,
           buffer: challenge.buffer,
           peaks: challenge.peaks,
@@ -211,30 +213,33 @@ export function RoundFlow({
           duration: challenge.duration,
         },
         second: {
-          id: 'attempt-rev' as const,
-          label: 'Imitação · Reverso',
+          id: 'orig-rev' as const,
+          label: 'Original · Reverso',
+          buttonLabel: 'Ouvir reverso',
           tone: 'reverse' as const,
-          buffer: attempt.reverseBuffer,
-          peaks: attempt.peaks,
+          buffer: challenge.reverseBuffer,
+          peaks: challenge.peaks,
           mirrored: true,
-          duration: attempt.duration,
+          duration: challenge.duration,
         },
       };
     }
 
     return {
       first: {
-        id: 'orig-rev' as const,
-        label: 'Original · Reverso',
+        id: 'attempt-rev' as const,
+        label: 'Imitação · Reverso',
+        buttonLabel: 'Ouvir reverso',
         tone: 'reverse' as const,
-        buffer: challenge.reverseBuffer,
-        peaks: challenge.peaks,
+        buffer: attempt.reverseBuffer,
+        peaks: attempt.peaks,
         mirrored: true,
-        duration: challenge.duration,
+        duration: attempt.duration,
       },
       second: {
         id: 'attempt-norm' as const,
         label: 'Imitação · Normal',
+        buttonLabel: 'Ouvir normal',
         tone: 'normal' as const,
         buffer: attempt.buffer,
         peaks: attempt.peaks,
@@ -313,47 +318,7 @@ export function RoundFlow({
     </div>
   );
 
-  // ========= TELA 1: ESCUDO ANTI-SPOILER =========
-  if (step === 'pass') {
-    return (
-      <AppShell>
-        <TopBar
-          label={`${modeBadge} · Passar`}
-          dotTone="reverse"
-          onBack={() => {
-            stopAllAudio();
-            onBackHome();
-          }}
-        />
-        <section className="stage">
-          <div className="panel panel-highlight-cyan center-stack">
-            <div className="shield-orb">
-              <EyeOff size={38} strokeWidth={2.2} />
-            </div>
-            <span className="badge-chip cyan">Áudio protegido</span>
-            <h1 className="stage-title">Passe o celular!</h1>
-            <p className="stage-subtitle" style={{ maxWidth: 260 }}>
-              O áudio normal ficou trancado. Quem vai adivinhar toca no botão
-              abaixo quando estiver pronto.
-            </p>
-          </div>
-        </section>
-        <div className="dock">
-          <TactileButton
-            variant="reverse"
-            size="lg"
-            fullWidth
-            onClick={() => setStep('challenge')}
-          >
-            <Rewind size={20} strokeWidth={2.5} />
-            Estou pronto — ouvir reverso
-          </TactileButton>
-        </div>
-      </AppShell>
-    );
-  }
-
-  // ========= TELA 2: DESAFIO (PESSOA 2) =========
+  // ========= TELA 1: DESAFIO (PESSOA 2) =========
   if (step === 'challenge') {
     const challengePlaying = activeTrack === 'challenge-rev';
     const attNormPlaying = activeTrack === 'attempt-norm';
@@ -436,9 +401,7 @@ export function RoundFlow({
               style={{ justifyContent: 'space-between' }}
             >
               <span className="eyebrow">2. Sua imitação</span>
-              <span className="mono-timer">
-                máx. {MAX_AUDIO_SECONDS}s
-              </span>
+              <span className="mono-timer">máx. {MAX_AUDIO_SECONDS}s</span>
             </div>
 
             {error ? (
@@ -571,7 +534,7 @@ export function RoundFlow({
     );
   }
 
-  // ========= TELA 3: REVELAÇÃO =========
+  // ========= TELA 2: RESULTADO (ORIGINAL / IMITAÇÃO) =========
   const pair = getRevealTracks();
   const firstActive = pair ? activeTrack === pair.first.id : false;
   const secondActive = pair ? activeTrack === pair.second.id : false;
@@ -579,7 +542,7 @@ export function RoundFlow({
   return (
     <AppShell>
       <TopBar
-        label="Revelação"
+        label="Resultado"
         dotTone="reveal"
         onBack={() => {
           stopAllAudio();
@@ -587,17 +550,17 @@ export function RoundFlow({
         }}
       />
 
-      <section className="stage" style={{ gap: 10 }}>
+      <section className="stage" style={{ gap: 8 }}>
         <div
           className="row-inline"
           style={{ justifyContent: 'space-between', alignItems: 'center' }}
         >
           <div>
             <div className="eyebrow" style={{ color: 'var(--amber)' }}>
-              Hora da verdade
+              Hora de conferir
             </div>
-            <h1 className="stage-title" style={{ fontSize: 22 }}>
-              {revealPair === 'compare' ? 'Ficou parecido?' : 'Áudios trocados'}
+            <h1 className="stage-title" style={{ fontSize: 21 }}>
+              {revealTab === 'original' ? 'Áudio original' : 'Áudio da imitação'}
             </h1>
           </div>
           {renderRateSwitch()}
@@ -610,7 +573,7 @@ export function RoundFlow({
               flexDirection: 'row',
               alignItems: 'center',
               justifyContent: 'space-between',
-              padding: '9px 12px',
+              padding: '8px 12px',
             }}
           >
             <span style={{ fontSize: 13.5, fontWeight: 700 }}>
@@ -630,25 +593,25 @@ export function RoundFlow({
         <div className="seg-switch" style={{ width: '100%' }}>
           <button
             type="button"
-            className={`seg-btn ${revealPair === 'compare' ? 'is-active' : ''}`}
+            className={`seg-btn ${revealTab === 'original' ? 'is-active' : ''}`}
             style={{ flex: 1 }}
             onClick={() => {
               stopAllAudio();
-              setRevealPair('compare');
+              setRevealTab('original');
             }}
           >
-            Original × Reverso
+            Original
           </button>
           <button
             type="button"
-            className={`seg-btn ${revealPair === 'bonus' ? 'is-active' : ''}`}
+            className={`seg-btn ${revealTab === 'imitation' ? 'is-active' : ''}`}
             style={{ flex: 1 }}
             onClick={() => {
               stopAllAudio();
-              setRevealPair('bonus');
+              setRevealTab('imitation');
             }}
           >
-            Bônus
+            Imitação
           </button>
         </div>
 
@@ -660,7 +623,7 @@ export function RoundFlow({
               display: 'flex',
               flexDirection: 'column',
               justifyContent: 'center',
-              gap: 10,
+              gap: 8,
             }}
           >
             <div
@@ -669,7 +632,7 @@ export function RoundFlow({
                   ? 'panel-highlight-coral'
                   : 'panel-highlight-cyan'
               }`}
-              style={{ padding: 12, gap: 8 }}
+              style={{ padding: 10, gap: 8 }}
             >
               <DeckScreen
                 statusLabel={pair.first.label}
@@ -680,7 +643,7 @@ export function RoundFlow({
                 peaks={pair.first.peaks}
                 mirrored={pair.first.mirrored}
                 progress={firstActive ? progress : 0}
-                waveHeight={42}
+                waveHeight={38}
               />
               <TactileButton
                 variant={pair.first.tone}
@@ -696,8 +659,12 @@ export function RoundFlow({
                   </>
                 ) : (
                   <>
-                    <Play size={14} fill="currentColor" strokeWidth={0} />
-                    Ouvir {pair.first.label}
+                    {pair.first.tone === 'normal' ? (
+                      <Volume2 size={15} strokeWidth={2.4} />
+                    ) : (
+                      <Rewind size={15} strokeWidth={2.4} />
+                    )}
+                    {pair.first.buttonLabel}
                   </>
                 )}
               </TactileButton>
@@ -709,7 +676,7 @@ export function RoundFlow({
                   ? 'panel-highlight-coral'
                   : 'panel-highlight-cyan'
               }`}
-              style={{ padding: 12, gap: 8 }}
+              style={{ padding: 10, gap: 8 }}
             >
               <DeckScreen
                 statusLabel={pair.second.label}
@@ -720,7 +687,7 @@ export function RoundFlow({
                 peaks={pair.second.peaks}
                 mirrored={pair.second.mirrored}
                 progress={secondActive ? progress : 0}
-                waveHeight={42}
+                waveHeight={38}
               />
               <TactileButton
                 variant={pair.second.tone}
@@ -736,8 +703,12 @@ export function RoundFlow({
                   </>
                 ) : (
                   <>
-                    <Play size={14} fill="currentColor" strokeWidth={0} />
-                    Ouvir {pair.second.label}
+                    {pair.second.tone === 'normal' ? (
+                      <Volume2 size={15} strokeWidth={2.4} />
+                    ) : (
+                      <Rewind size={15} strokeWidth={2.4} />
+                    )}
+                    {pair.second.buttonLabel}
                   </>
                 )}
               </TactileButton>
