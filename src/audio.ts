@@ -128,7 +128,8 @@ function extractPeaks(buffer: AudioBuffer, bars = WAVEFORM_BARS): number[] {
 
   for (let b = 0; b < bars; b++) {
     const start = b * bucketSize;
-    const end = b === bars - 1 ? totalSamples : Math.min(totalSamples, start + bucketSize);
+    const end =
+      b === bars - 1 ? totalSamples : Math.min(totalSamples, start + bucketSize);
     let peak = 0;
     for (let ch = 0; ch < channels; ch++) {
       const data = buffer.getChannelData(ch);
@@ -145,16 +146,19 @@ function extractPeaks(buffer: AudioBuffer, bars = WAVEFORM_BARS): number[] {
   return raw.map((v) => Math.max(0.1, Math.min(1, v / normalizer)));
 }
 
-export async function createClipFromBlob(blob: Blob): Promise<AudioClip> {
+export async function createClipFromBlob(
+  blob: Blob,
+  minDuration = MIN_AUDIO_SECONDS
+): Promise<AudioClip> {
   if (blob.size === 0) {
-    throw new Error('O áudio saiu vazio. Tente gravar de novo.');
+    throw new Error('O áudio saiu vazio. Tente novamente.');
   }
 
   const ctx = await unlockAudio();
   const rawBytes = await blob.arrayBuffer();
   const decoded = await decodeAudioDataSafe(ctx, rawBytes);
 
-  if (decoded.duration < MIN_AUDIO_SECONDS) {
+  if (decoded.duration < minDuration) {
     throw new Error('Áudio muito curto. Fale por pelo menos 1 segundo.');
   }
 
@@ -168,6 +172,35 @@ export async function createClipFromBlob(blob: Blob): Promise<AudioClip> {
     duration: buffer.duration,
     peaks,
   };
+}
+
+/** Carrega MP3 de URL (/api/tts ou /audio/...) e devolve o clipe já invertido. */
+export async function loadAudioClip(
+  url: string,
+  missingMessage = 'Áudio não encontrado.'
+): Promise<AudioClip> {
+  const response = await fetch(url);
+  const contentType = (response.headers.get('content-type') ?? '').toLowerCase();
+
+  if (!response.ok) {
+    if (contentType.includes('application/json')) {
+      try {
+        const payload = (await response.json()) as { error?: string };
+        if (payload.error) throw new Error(payload.error);
+      } catch (err) {
+        if (err instanceof Error && err.message) throw err;
+      }
+    }
+    throw new Error(missingMessage);
+  }
+
+  // Evita tentar decodificar index.html retornado pelo fallback SPA do Vite
+  if (contentType.includes('text/html')) {
+    throw new Error(missingMessage);
+  }
+
+  const blob = await response.blob();
+  return createClipFromBlob(blob, 0.12);
 }
 
 export interface RecordingCallbacks {
@@ -205,7 +238,9 @@ export async function startMicRecording(
       },
     });
   } catch {
-    throw new Error('Permissão do microfone negada. Libere o microfone e tente de novo.');
+    throw new Error(
+      'Permissão do microfone negada. Libere o microfone e tente de novo.'
+    );
   }
 
   const mimeType = getSupportedMimeType();
@@ -295,12 +330,20 @@ export async function startMicRecording(
       stopPromise = new Promise<Blob>((resolve, reject) => {
         if (recorder.state === 'inactive') {
           cleanup();
-          resolve(new Blob(chunks, { type: recorder.mimeType || mimeType || 'audio/webm' }));
+          resolve(
+            new Blob(chunks, {
+              type: recorder.mimeType || mimeType || 'audio/webm',
+            })
+          );
           return;
         }
         recorder.onstop = () => {
           cleanup();
-          resolve(new Blob(chunks, { type: recorder.mimeType || mimeType || 'audio/webm' }));
+          resolve(
+            new Blob(chunks, {
+              type: recorder.mimeType || mimeType || 'audio/webm',
+            })
+          );
         };
         recorder.onerror = () => {
           cleanup();
@@ -357,7 +400,10 @@ class AudioPlayer {
 
     const tick = () => {
       if (token !== this.playToken) return;
-      const ratio = Math.min(1, (ctx.currentTime - startedAt) / effectiveDuration);
+      const ratio = Math.min(
+        1,
+        (ctx.currentTime - startedAt) / effectiveDuration
+      );
       callbacks.onProgress?.(ratio);
       if (ratio < 1) {
         this.rafId = window.requestAnimationFrame(tick);
